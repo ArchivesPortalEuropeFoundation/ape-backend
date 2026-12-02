@@ -15,6 +15,7 @@ import eu.apenet.persistence.dao.EadDAO;
 import eu.apenet.persistence.factory.DAOFactory;
 import eu.apenet.persistence.vo.*;
 import net.sf.saxon.s9api.*;
+import org.apache.commons.lang.StringUtils;
 import org.apache.struts2.ServletActionContext;
 
 import javax.servlet.http.HttpServletResponse;
@@ -22,6 +23,7 @@ import javax.xml.transform.Source;
 import javax.xml.transform.stream.StreamSource;
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.util.*;
@@ -51,22 +53,33 @@ public class EagApiAction {
         EadDAO eadDAO = DAOFactory.instance().getEadDAO();
         EacCpfDAO eacCpfDAO = DAOFactory.instance().getEacCpfDAO();
 
+        // Empty parameters (e.g. "?aiId=&aiName=...") are treated as absent.
         ArchivalInstitution archivalInstitution;
-        if (aiId != null) {
-            archivalInstitution = archivalInstitutionDAO.findById(Integer.parseInt(aiId));
-            aiName = archivalInstitution.getAiname();
-            aiRepositoryCode = archivalInstitution.getRepositorycode();
+        if (StringUtils.isNotBlank(aiId)) {
+            int aiIdInt;
+            try {
+                aiIdInt = Integer.parseInt(aiId.trim());
+            } catch (NumberFormatException e) {
+                return sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid aiId: " + aiId);
+            }
+            archivalInstitution = archivalInstitutionDAO.findById(aiIdInt);
         }
-        else if (aiName != null) {
+        else if (StringUtils.isNotBlank(aiName)) {
             archivalInstitution = archivalInstitutionDAO.getArchivalInstitutionByAiName(aiName);
-            aiRepositoryCode = archivalInstitution.getRepositorycode();
-            aiId = ""+archivalInstitution.getAiId();
+        }
+        else if (StringUtils.isNotBlank(aiRepositoryCode)) {
+            archivalInstitution = archivalInstitutionDAO.getArchivalInstitutionByRepositoryCode(aiRepositoryCode);
         }
         else {
-            archivalInstitution = archivalInstitutionDAO.getArchivalInstitutionByRepositoryCode(aiRepositoryCode);
-            aiId = ""+archivalInstitution.getAiId();
-            aiName = archivalInstitution.getAiname();
+            return sendError(response, HttpServletResponse.SC_BAD_REQUEST, "One of aiId, aiName or aiRepositoryCode is required");
         }
+
+        if (archivalInstitution == null) {
+            return sendError(response, HttpServletResponse.SC_NOT_FOUND, "Archival institution not found");
+        }
+        aiId = "" + archivalInstitution.getAiId();
+        aiName = archivalInstitution.getAiname();
+        aiRepositoryCode = archivalInstitution.getRepositorycode();
         String eagPath = APEnetUtilities.getDashboardConfig().getRepoDirPath() + archivalInstitution.getEagPath();
 
         StringWriter stringWriter = new StringWriter();
@@ -111,6 +124,19 @@ public class EagApiAction {
 
         response.setHeader("Access-Control-Allow-Origin","*");
         return Action.SUCCESS;
+    }
+
+    /**
+     * Writes an HTTP error and tells Struts not to render the JSON result.
+     */
+    private static String sendError(HttpServletResponse response, int status, String message) {
+        response.setHeader("Access-Control-Allow-Origin", "*");
+        try {
+            response.sendError(status, message);
+        } catch (IOException e) {
+            response.setStatus(status);
+        }
+        return Action.NONE;
     }
 
     private static XsltExecutable getXsltExecutable(String xslUrl) throws SaxonApiException {
