@@ -1069,6 +1069,16 @@ public class RedirectService {
         response.put("/Portal/profiles/apeMETSxlink.xsd","/mets/apeMETSxlink.xsd");
         response.put("/Portal/profiles/apeMETSRights.xsd","/mets/apeMETSRights.xsd");
 
+        response.put("/profiles/apeEAD.xsd","/ead/apeEAD.xsd");
+        response.put("/profiles/ead_2002.xsd","/ead/ead_2002.xsd");
+        response.put("/profiles/ead3.xsd","/ead/ead3.xsd");
+        response.put("/profiles/apeEAC-CPF.xsd","/eac-cpf/apeEAC-CPF.xsd");
+        response.put("/profiles/cpf.xsd","/eac-cpf/cpf.xsd");
+        response.put("/profiles/eag_2012.xsd","/eag/eag_2012.xsd");
+        response.put("/profiles/apeMETS.xsd","/mets/apeMETS.xsd");
+        response.put("/profiles/apeMETSxlink.xsd","/mets/apeMETSxlink.xsd");
+        response.put("/profiles/apeMETSRights.xsd","/mets/apeMETSRights.xsd");
+
         return response;
     }
 
