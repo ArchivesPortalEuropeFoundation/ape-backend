@@ -355,9 +355,10 @@
             </td>
         </tr>				
         <tr id="hiddenCreativeCommonsLicense" ${creativeCommonsInvisible}>
-            <td colspan="2">     <div id="cc_js_widget_container">
-                    <script type="text/javascript" src="https://api.creativecommons.org/jswidget/tags/0.97/complete.js?locale=en_US&amp;want_a_license=definitely"></script>
-                </div>
+            <td class="inputLabel"><label for="cc_js_result_uri"><s:text name="ead2ese.content.license.creativecommons"/></label><span
+                    class="required">*</span>:</td>
+            <td>
+                <%@ include file="/jsp/ead2edm/creativeCommonsLicenseSelect.jspf" %>
             </td>
         </tr>
         <tr>

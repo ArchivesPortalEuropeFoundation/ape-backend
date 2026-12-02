@@ -1,0 +1,16 @@
+<%--
+    Static replacement for the discontinued Creative Commons JS widget
+    (https://api.creativecommons.org/jswidget/tags/0.97/complete.js).
+    Submits the selected license URI under the same parameter name the widget used
+    (cc_js_result_uri), so the actions need no changes.
+    Statically included; the including page must declare the "s" and "c" taglibs.
+--%>
+<s:set var="ccUri" value="cc_js_result_uri" scope="page"/>
+<select id="cc_js_result_uri" name="cc_js_result_uri">
+    <option value="http://creativecommons.org/licenses/by/4.0/" <c:if test="${ccUri == 'http://creativecommons.org/licenses/by/4.0/'}">selected="selected"</c:if>><s:text name="content.message.rights.creative.attribution"/> (CC BY 4.0)</option>
+    <option value="http://creativecommons.org/licenses/by-sa/4.0/" <c:if test="${ccUri == 'http://creativecommons.org/licenses/by-sa/4.0/'}">selected="selected"</c:if>><s:text name="content.message.rights.creative.attribution.sharealike"/> (CC BY-SA 4.0)</option>
+    <option value="http://creativecommons.org/licenses/by-nd/4.0/" <c:if test="${ccUri == 'http://creativecommons.org/licenses/by-nd/4.0/'}">selected="selected"</c:if>><s:text name="content.message.rights.creative.attribution.no.derivates"/> (CC BY-ND 4.0)</option>
+    <option value="http://creativecommons.org/licenses/by-nc/4.0/" <c:if test="${ccUri == 'http://creativecommons.org/licenses/by-nc/4.0/'}">selected="selected"</c:if>><s:text name="content.message.rights.creative.attribution.non.commercial"/> (CC BY-NC 4.0)</option>
+    <option value="http://creativecommons.org/licenses/by-nc-sa/4.0/" <c:if test="${ccUri == 'http://creativecommons.org/licenses/by-nc-sa/4.0/'}">selected="selected"</c:if>><s:text name="content.message.rights.creative.attribution.non.commercial.sharealike"/> (CC BY-NC-SA 4.0)</option>
+    <option value="http://creativecommons.org/licenses/by-nc-nd/4.0/" <c:if test="${ccUri == 'http://creativecommons.org/licenses/by-nc-nd/4.0/'}">selected="selected"</c:if>><s:text name="content.message.rights.creative.attribution.non.commercial.no.derivates"/> (CC BY-NC-ND 4.0)</option>
+</select>
