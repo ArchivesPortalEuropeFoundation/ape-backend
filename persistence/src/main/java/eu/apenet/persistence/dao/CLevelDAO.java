@@ -4,6 +4,8 @@ import eu.apenet.persistence.vo.AbstractContent;
 import java.util.List;
 
 import eu.apenet.persistence.vo.CLevel;
+import eu.apenet.persistence.vo.Ead;
+import eu.apenet.persistence.vo.EadContent;
 
 /**
  *
@@ -69,4 +71,8 @@ public interface CLevelDAO extends GenericDAO<CLevel, Long> {
     public CLevel getCLevelByUnitId(String unitId, String repositoryCode, String ead3Id);
 
     public CLevel getCLevelByUnitId(String unitid, String ead3recordid);
+
+    public CLevel getCLevelByIiifRequestId(Long requestId);
+
+    public Long countCLevelsWithIiifStatus(EadContent eadContent, String status);
 }

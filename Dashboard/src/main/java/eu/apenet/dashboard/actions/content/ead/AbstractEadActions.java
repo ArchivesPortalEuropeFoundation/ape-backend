@@ -22,7 +22,9 @@ public abstract class AbstractEadActions extends AbstractTypeActions {
             return publishEad();
         } else if (UNPUBLISH.equals(action)) {
             return unpublishEad();
-        } else if (DELETE.equals(action)) {
+        } else if (PROCESSDAO.equals(action)) {
+            return processDao();
+        }else if (DELETE.equals(action)) {
             return deleteEad();
         } else if (CONVERT_VALIDATE.equals(action)) {
             return convertValidateEad(getConversionParameters());
@@ -53,6 +55,8 @@ public abstract class AbstractEadActions extends AbstractTypeActions {
     public abstract String publishEad();
 
     public abstract String unpublishEad();
+
+    public abstract String processDao();
 
     public abstract String deleteEad();
 

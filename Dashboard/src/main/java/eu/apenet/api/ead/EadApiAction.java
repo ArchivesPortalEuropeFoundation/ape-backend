@@ -1,5 +1,6 @@
 package eu.apenet.api.ead;
 
+import com.google.gson.Gson;
 import com.opensymphony.xwork2.Action;
 import eu.apenet.commons.StrutsResourceBundleSource;
 import eu.apenet.commons.solr.SolrField;
@@ -23,6 +24,7 @@ import javax.servlet.http.HttpServletResponse;
 import javax.xml.transform.Source;
 import javax.xml.transform.stream.StreamSource;
 import java.io.*;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +60,8 @@ public class EadApiAction {
     private String max = "10";
     private String page;
     private Long totalNumberOfChildren;
+
+    private List<String> iiifInfo;
 
     private final static Map<String, String> xsltUrls = new HashMap<String,String>();
     static {
@@ -98,10 +102,11 @@ public class EadApiAction {
         String xml = null;
         String xmlchildren = null;
         try {
-            if (clevelunitid != null){
+            if (clevelunitid != null && clevelunitid.length()>0){
                 List<CLevel> cLevels = cLevelDAO.getCLevel(aiRepositoryCode, xmlType.getEadClazz(), eadid, clevelunitid);
                 if (cLevels != null && cLevels.size()>0) {
                     clevelid = ""+cLevels.get(0).getId();
+                    getIiifInfoFromCLevel(cLevels.get(0));
                 }
             }
 
@@ -111,6 +116,8 @@ public class EadApiAction {
                 if (clevelunitid == null){
                     clevelunitid = cLevel.getUnitid();
                 }
+
+                getIiifInfoFromCLevel(cLevel);
 
                 xml = cLevel.getXml();
 
@@ -193,6 +200,21 @@ public class EadApiAction {
 
         response.setHeader("Access-Control-Allow-Origin","*");
         return Action.SUCCESS;
+    }
+
+    private void getIiifInfoFromCLevel(CLevel cLevel){
+        String jsonString = cLevel.getIiifStatusJson();
+        if (jsonString!=null && jsonString.trim().length()>0) {
+            Gson gson = new Gson();
+            Map<String, Object> jsonMapped = gson.fromJson(jsonString, Map.class);
+            String status = (String) jsonMapped.get("status");
+            if (status.equals("ok")) {
+                Double requestId = (Double) jsonMapped.get("requestId");
+                this.iiifInfo = new ArrayList<>();
+                String serviceAppBaseURL = PropertiesUtil.get(PropertiesKeys.APE_SERVICES_URL);
+                this.iiifInfo.add(serviceAppBaseURL + "/viewer/index?requestId=" + String.valueOf(requestId.intValue()));
+            }
+        }
     }
 
     private String readFile(FileReader file) throws IOException {
@@ -368,5 +390,13 @@ public class EadApiAction {
 
     public String getEcId() {
         return ecId;
+    }
+
+    public void setIiifInfo(List<String> iiifInfo) {
+        this.iiifInfo = iiifInfo;
+    }
+
+    public List<String> getIiifInfo() {
+        return iiifInfo;
     }
 }

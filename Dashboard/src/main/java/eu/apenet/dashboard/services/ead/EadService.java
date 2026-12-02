@@ -1,12 +1,25 @@
 package eu.apenet.dashboard.services.ead;
 
-import java.io.File;
-import java.io.IOException;
-import java.io.StringReader;
-import java.io.StringWriter;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
+import com.google.gson.Gson;
+import eu.apenet.commons.solr.AbstractSolrServerHolder;
+import eu.apenet.commons.solr.EadSolrServerHolder;
+import eu.apenet.persistence.dao.*;
+import eu.apenet.persistence.vo.*;
 import org.apache.commons.lang.StringUtils;
+import org.apache.http.HttpStatus;
+import org.apache.http.StatusLine;
+import org.apache.http.client.config.RequestConfig;
+import org.apache.http.client.methods.CloseableHttpResponse;
+import org.apache.http.client.methods.HttpGet;
+import org.apache.http.client.methods.HttpPost;
+import org.apache.http.client.protocol.HttpClientContext;
+import org.apache.http.entity.StringEntity;
+import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.impl.client.HttpClientBuilder;
 import org.apache.log4j.Logger;
 import org.apache.solr.client.solrj.SolrServerException;
 
@@ -26,37 +39,22 @@ import eu.apenet.dashboard.utils.PropertiesKeys;
 import eu.apenet.dashboard.utils.PropertiesUtil;
 import eu.apenet.dpt.utils.ead2edm.EdmConfig;
 import eu.apenet.dpt.utils.ead2edm.EdmFileUtils;
-import eu.apenet.persistence.dao.ContentSearchOptions;
-import eu.apenet.persistence.dao.EadDAO;
-import eu.apenet.persistence.dao.EseDAO;
-import eu.apenet.persistence.dao.EseStateDAO;
-import eu.apenet.persistence.dao.QueueItemDAO;
-import eu.apenet.persistence.dao.UpFileDAO;
 import eu.apenet.persistence.factory.DAOFactory;
-import eu.apenet.persistence.vo.ArchivalInstitution;
-import eu.apenet.persistence.vo.Ead;
-import eu.apenet.persistence.vo.Ese;
-import eu.apenet.persistence.vo.EseState;
-import eu.apenet.persistence.vo.EuropeanaState;
-import eu.apenet.persistence.vo.FindingAid;
-import eu.apenet.persistence.vo.HoldingsGuide;
-import eu.apenet.persistence.vo.IngestionprofileDefaultDaoType;
-import eu.apenet.persistence.vo.IngestionprofileDefaultExistingFileAction;
-import eu.apenet.persistence.vo.IngestionprofileDefaultNoEadidAction;
-import eu.apenet.persistence.vo.IngestionprofileDefaultUploadAction;
-import eu.apenet.persistence.vo.QueueAction;
-import eu.apenet.persistence.vo.QueueItem;
-import eu.apenet.persistence.vo.QueuingState;
-import eu.apenet.persistence.vo.SourceGuide;
-import eu.apenet.persistence.vo.UpFile;
-import eu.apenet.persistence.vo.UploadMethod;
-import eu.apenet.persistence.vo.ValidatedState;
 import eu.archivesportaleurope.persistence.jpa.JpaUtil;
+import org.apache.solr.common.SolrInputDocument;
+import org.dom4j.Document;
+import org.dom4j.DocumentException;
+import org.dom4j.DocumentHelper;
+import org.dom4j.Element;
+import sun.misc.Cleaner;
 
 public class EadService extends AbstractService {
 
     protected static final Logger LOGGER = Logger.getLogger(EadService.class);
     private static final long NOT_USED_TIME = 60 * 60 * 24 * 7;
+
+    private static final int TIMEOUT = 3600000;
+    private CloseableHttpClient httpClient;
 
     public static boolean isHarvestingStarted() {
         return DAOFactory.instance().getResumptionTokenDAO().containsValidResumptionTokens(new Date());
@@ -152,6 +150,193 @@ public class EadService extends AbstractService {
             addToQueue(ead, QueueAction.PUBLISH, null);
         }
 
+    }
+
+    private void processCLevel (CLevel cLevel){
+        CLevelDAO cLevelDAO = DAOFactory.instance().getCLevelDAO();
+        Gson gson = new Gson();
+        String serviceAppBaseURL = PropertiesUtil.get(PropertiesKeys.APE_SERVICES_URL);
+        String apiKey = PropertiesUtil.get(PropertiesKeys.APE_SERVICES_REST_API_KEY);
+
+        //Check this cLevel and send to request service
+        if (cLevel.getRequestId() == null) { //If there is an existing requestId... do not create a new one
+            String xml = cLevel.getXml();
+            try {
+                Document document = DocumentHelper.parseText(xml);
+                Element rootElement = document.getRootElement();
+                Element didElement = rootElement.element("did");
+                if (didElement != null) {
+                    List daoElements = didElement.elements("dao");
+                    if (daoElements != null && daoElements.size() > 0) {
+                        for (Object daoObject : daoElements) {
+                            Element daoElement = (Element) daoObject;
+                            String href = daoElement.attributeValue("href");
+                            String title = daoElement.attributeValue("title");
+                            if ("TEXTPDF".equals(title) || "PDF".equals(title) || "IMAGE".equals(title)
+                                    || "MANIFEST".equals(title) || "METS".equals(title)) {
+                                //Send this CLevel to IIIF Service
+
+                                RequestConfig defaultRequestConfig = RequestConfig.custom()
+                                        .setSocketTimeout(TIMEOUT)
+                                        .setConnectTimeout(TIMEOUT)
+                                        .setConnectionRequestTimeout(TIMEOUT)
+                                        .setStaleConnectionCheckEnabled(true)
+                                        .build();
+
+                                httpClient = HttpClientBuilder.create().setDefaultRequestConfig(defaultRequestConfig).useSystemProperties().build();
+                                HttpPost httpPost = new HttpPost(serviceAppBaseURL+"/api/request");
+                                //httpGet.setHeader("User-Agent", getName() + "/" + getVersion());
+                                //httpGet.setHeader("Accept-Encoding", "compress, gzip, identify");
+                                httpPost.setHeader("x-api-key", apiKey);
+                                httpPost.setHeader("Content-Type", "application/json");
+                                try {
+                                    Map<String, Object> mapParams = new HashMap<>();
+                                    mapParams.put("cId", cLevel.getId());
+                                    mapParams.put("cEadXml", new String(Base64.getEncoder().encode(xml.getBytes())));
+
+                                    StringEntity params = new StringEntity(gson.toJson(mapParams));
+                                    httpPost.setEntity(params);
+                                } catch (UnsupportedEncodingException e) {
+                                    e.printStackTrace();
+                                }
+                                try {
+                                    HttpClientContext context = null;
+                                    CloseableHttpResponse response = httpClient.execute(httpPost, context);
+                                    StatusLine statusLine = response.getStatusLine();
+                                    //if (statusLine.getStatusCode() != HttpStatus.SC_OK) {
+                                    //    throw new IOException("HTTP response: " + statusLine.getReasonPhrase());
+                                    //}
+                                    StringBuilder textBuilder = new StringBuilder();
+                                    try (Reader reader = new BufferedReader(new InputStreamReader
+                                            (response.getEntity().getContent(), StandardCharsets.UTF_8))) {
+                                        int c = 0;
+                                        while ((c = reader.read()) != -1) {
+                                            textBuilder.append((char) c);
+                                        }
+                                    }
+                                    String responseJson = textBuilder.toString();
+                                    Map<String, Object> responseMap = gson.fromJson(responseJson, Map.class);
+                                    if (responseMap.get("errorCode") == null) {
+                                        Map<String, Object> actualResponse = (Map<String, Object>) responseMap.get("response");
+                                        Long requestId = ((Double) (actualResponse.get("requestId"))).longValue();
+                                        cLevel.setRequestId(requestId);
+
+                                        Map<String, Object> mapParams = new HashMap<>();
+                                        mapParams.put("status", "sent");
+                                        mapParams.put("requestId", requestId);
+                                        cLevel.setIiifStatusJson(gson.toJson(mapParams));
+                                        cLevel.setIiifStatus("sent");
+
+                                        cLevelDAO.store(cLevel);
+                                    }
+                                    else {
+                                        //Just store status "not" in database
+                                        Map<String, Object> mapParams = new HashMap<>();
+                                        mapParams.put("status", "not_sent");
+                                        cLevel.setIiifStatusJson(gson.toJson(mapParams));
+                                        cLevel.setIiifStatus("not_sent");
+                                        cLevelDAO.store(cLevel);
+                                    }
+                                } catch (Exception e) {
+                                    e.printStackTrace();
+                                }
+                                break;
+                            }
+                            else {
+                                //Just store status "not" in database
+                                Map<String, Object> mapParams = new HashMap<>();
+                                mapParams.put("status", "not");
+                                cLevel.setIiifStatusJson(gson.toJson(mapParams));
+                                cLevel.setIiifStatus("not");
+                                cLevelDAO.store(cLevel);
+                            }
+                        }
+                    }
+                    else {
+                        //Just store status "not" in database
+                        Map<String, Object> mapParams = new HashMap<>();
+                        mapParams.put("status", "not");
+                        cLevel.setIiifStatusJson(gson.toJson(mapParams));
+                        cLevel.setIiifStatus("not");
+                        cLevelDAO.store(cLevel);
+                    }
+                }
+                else {
+                    //Just store status "not" in database
+                    Map<String, Object> mapParams = new HashMap<>();
+                    mapParams.put("status", "not");
+                    cLevel.setIiifStatusJson(gson.toJson(mapParams));
+                    cLevel.setIiifStatus("not");
+                    cLevelDAO.store(cLevel);
+                }
+            } catch (DocumentException e) {
+                e.printStackTrace();
+            }
+        }
+        else { //Get the status of the existing Request
+//            RequestConfig defaultRequestConfig = RequestConfig.custom()
+//                    .setSocketTimeout(TIMEOUT)
+//                    .setConnectTimeout(TIMEOUT)
+//                    .setConnectionRequestTimeout(TIMEOUT)
+//                    .setStaleConnectionCheckEnabled(true)
+//                    .build();
+//            httpClient = HttpClientBuilder.create().setDefaultRequestConfig(defaultRequestConfig).useSystemProperties().build();
+//            HttpGet httpGet = new HttpGet(serviceAppBaseURL+"/api/request/"+cLevel.getRequestId());
+//            //httpGet.setHeader("User-Agent", getName() + "/" + getVersion());
+//            //httpGet.setHeader("Accept-Encoding", "compress, gzip, identify");
+//            httpGet.setHeader("x-api-key", apiKey);
+//            try {
+//                HttpClientContext context = null;
+//                CloseableHttpResponse response = httpClient.execute(httpGet, context);
+//                StatusLine statusLine= response.getStatusLine();
+//                if (statusLine.getStatusCode() != HttpStatus.SC_OK) {
+//                    throw new IOException("HTTP response: " + statusLine.getReasonPhrase());
+//                }
+//
+//                StringBuilder textBuilder = new StringBuilder();
+//                try (Reader reader = new BufferedReader(new InputStreamReader
+//                        (response.getEntity().getContent(), StandardCharsets.UTF_8))) {
+//                    int c = 0;
+//                    while ((c = reader.read()) != -1) {
+//                        textBuilder.append((char) c);
+//                    }
+//                }
+//                String responseJson = textBuilder.toString();
+//                Map<String, Object> responseMap = gson.fromJson(responseJson, Map.class);
+//                if (responseMap.get("errorCode") == null) {
+//                    Map<String, Object> statusMap = gson.fromJson(cLevel.getIiifStatusJson(), Map.class);
+//                    statusMap.put("status", "ok");
+//                    cLevel.setIiifStatusJson(gson.toJson(statusMap));
+//                    cLevel.setIiifStatus("ok");
+//                    cLevelDAO.store(cLevel);
+//
+//                    publishIiifStatus(cLevel);
+//                }
+//
+//            } catch (Exception e) {
+//
+//            }
+        }
+
+        //Get the childs CLevels
+
+        List<CLevel> childCLevels = cLevelDAO.findChilds(cLevel.getId());
+        for (CLevel childCLevel : childCLevels){
+            processCLevel(childCLevel);
+        }
+    }
+
+    public void processDao(XmlType xmlType, Integer id) throws Exception {
+        EadDAO eadDAO = DAOFactory.instance().getEadDAO();
+        Ead ead = eadDAO.findById(id, xmlType.getClazz());
+        SecurityContext.get().checkAuthorized(ead);
+
+        //Get all top CLevels
+        CLevelDAO cLevelDAO = DAOFactory.instance().getCLevelDAO();
+        List<CLevel> topCLevels = cLevelDAO.findTopCLevels(ead.getEadContent().getEcId());
+        for (CLevel cLevel : topCLevels){
+            processCLevel(cLevel);
+        }
     }
 
     public static void deleteEseEdm(XmlType xmlType, Integer id) throws Exception {

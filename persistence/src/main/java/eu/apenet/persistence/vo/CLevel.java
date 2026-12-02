@@ -80,6 +80,15 @@ public class CLevel implements Serializable {
     @Type(type = "org.hibernate.type.BinaryType")
     private byte[] cBinary;
 
+    @Column(name = "iiif_status_json")
+    private String iiifStatusJson;
+
+    @Column(name = "iiif_status")
+    private String iiifStatus;
+
+    @Column(name = "iiif_request_id")
+    private Long requestId;
+
     public String getUnittitle() {
         return unittitle;
     }
@@ -220,4 +229,27 @@ public class CLevel implements Serializable {
         this.ead3 = ead3;
     }
 
+    public void setIiifStatus(String iiifStatus) {
+        this.iiifStatus = iiifStatus;
+    }
+
+    public String getIiifStatus() {
+        return iiifStatus;
+    }
+
+    public void setRequestId(Long requestId) {
+        this.requestId = requestId;
+    }
+
+    public Long getRequestId() {
+        return requestId;
+    }
+
+    public void setIiifStatusJson(String iiifStatusJson) {
+        this.iiifStatusJson = iiifStatusJson;
+    }
+
+    public String getIiifStatusJson() {
+        return iiifStatusJson;
+    }
 }

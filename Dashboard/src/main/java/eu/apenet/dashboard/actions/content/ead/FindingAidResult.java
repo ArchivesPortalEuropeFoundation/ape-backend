@@ -15,6 +15,7 @@ public class FindingAidResult extends EadResult {
     private Long totalNumberOfWebResourceEdm;
     private boolean hasEseEdmFiles = false;
     private int numberOfHgSgRelations;
+    private Long totalNumberOfDaos;
 
     public FindingAidResult(Ead ead) {
         super(ead);
@@ -27,6 +28,7 @@ public class FindingAidResult extends EadResult {
         this.totalNumberOfWebResourceEdm = findingAid.getTotalNumberOfWebResourceEdm();
         hasEseEdmFiles = (convertedToEseEdm || deliveredToEuropeana) && totalNumberOfChos > 0;
         numberOfHgSgRelations = findingAid.getHgSgFaRelations().size();
+        this.totalNumberOfDaos = findingAid.getTotalNumberOfDaos();
     }
 
     public boolean isConvertedToEseEdm() {
@@ -109,5 +111,17 @@ public class FindingAidResult extends EadResult {
     
     public boolean hasEdmConversionErrors() {
         return errorDuringEdmConversion;
+    }
+
+    public Long getTotalNumberOfDaos() {
+        return totalNumberOfDaos;
+    }
+
+    public String getProcessDaoCssClass() {
+        if (totalNumberOfDaos > 0) {
+            return STATUS_OK;
+        } else {
+            return STATUS_NOT_AVAILABLE;
+        }
     }
 }
