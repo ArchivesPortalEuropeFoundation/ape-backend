@@ -22,4 +22,7 @@ public class PropertiesKeys {
 	public static final String APE_PORTAL_EAC_DISPLAY = "ape.portal.eac.display";
 
 	public static final String APE_DASHBOARD_ENVIRONMENT = "ape.dashboard.environment";
+
+	public static final String APE_SERVICES_URL = "ape.services.url";
+	public static final String APE_SERVICES_REST_API_KEY = "ape.services.rest.api.key";
 }

@@ -5,6 +5,7 @@ import java.util.List;
 import javax.persistence.NoResultException;
 import javax.persistence.TypedQuery;
 
+import eu.apenet.persistence.vo.*;
 import org.apache.log4j.Logger;
 import org.hibernate.Criteria;
 import org.hibernate.criterion.Order;
@@ -12,11 +13,6 @@ import org.hibernate.criterion.Projections;
 import org.hibernate.criterion.Restrictions;
 
 import eu.apenet.persistence.dao.CLevelDAO;
-import eu.apenet.persistence.vo.AbstractContent;
-import eu.apenet.persistence.vo.CLevel;
-import eu.apenet.persistence.vo.FindingAid;
-import eu.apenet.persistence.vo.HoldingsGuide;
-import eu.apenet.persistence.vo.SourceGuide;
 import eu.archivesportaleurope.util.ApeUtil;
 import java.util.ArrayList;
 
@@ -174,10 +170,10 @@ public class CLevelHibernateDAO extends AbstractHibernateDAO<CLevel, Long> imple
             varName = "holdingsGuide";
         }
 
-        String jpaQuery = "SELECT clevel FROM CLevel clevel JOIN clevel.eadContent eadContent JOIN eadContent." + varName + " ead JOIN ead.archivalInstitution archivalInstitution WHERE clevel.id  = :id AND ead.eadid= :eadid AND ead.published = true AND archivalInstitution.repositorycode = :repoCode";
+        String jpaQuery = "SELECT clevel FROM CLevel clevel JOIN clevel.eadContent eadContent JOIN eadContent." + varName + " ead JOIN ead.archivalInstitution archivalInstitution WHERE clevel.id  = :id AND ead.published = true AND archivalInstitution.repositorycode = :repoCode";
         TypedQuery<CLevel> query = getEntityManager().createQuery(jpaQuery, CLevel.class);
         query.setParameter("id", id);
-        query.setParameter("eadid", ApeUtil.decodeSpecialCharacters(eadid));
+        //query.setParameter("eadid", ApeUtil.decodeSpecialCharacters(eadid));
         query.setParameter("repoCode", ApeUtil.decodeRepositoryCode(repositoryCode));
         query.setMaxResults(1);
         List<CLevel> results = query.getResultList();
@@ -541,4 +537,31 @@ public class CLevelHibernateDAO extends AbstractHibernateDAO<CLevel, Long> imple
         return getCLevelByUnitId(unitId, null, ead3Id);
     }
 
+    @Override
+    public CLevel getCLevelByIiifRequestId(Long requestId) {
+        Criteria criteria = getSession().createCriteria(getPersistentClass(), "clevel");
+        criteria.add(Restrictions.eq("clevel.requestId", requestId));
+        criteria.setMaxResults(1);
+        List<CLevel> results = criteria.list();
+        if (results.size() > 0) {
+            return results.get(0);
+        }
+        return null;
+    }
+
+    public Long countCLevelsWithIiifStatus(EadContent eadContent, String status){
+        Criteria criteria = getSession().createCriteria(getPersistentClass(), "clevel");
+        criteria.add(Restrictions.eq("clevel.iiifStatus", status));
+        criteria.add(Restrictions.eq("clevel.eadContent", eadContent));
+        criteria.setProjection(Projections.countDistinct("clevel.id"));
+        Object object = criteria.list().get(0);
+
+        if (object instanceof Integer) {
+            return ((Integer) object).longValue();
+        } else if (object instanceof Long) {
+            return (Long) object;
+        }
+
+        return new Long(0);
+    }
 }

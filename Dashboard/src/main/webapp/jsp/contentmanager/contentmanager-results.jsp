@@ -231,6 +231,9 @@
                                 <a class="order" href="javascript:changeOrder('queuing','false')"><img class="noStyle" src="images/expand/arrow-up.gif" alt="up" /></a>
                             </div>
                         </th>
+                        <th id="thProcess">
+                            <s:text name="content.message.process" />
+                        </th>
                         <th id="thActions">
                             <s:text name="content.message.actions" />
                         </th>
@@ -278,6 +281,13 @@
                                 <c:if test="${eadResult.queueError}"><s:text name="content.message.error" />:</c:if>
                                 <apenet:resource>${eadResult.queueAction.resourceName }</apenet:resource>
                             </c:if>
+                        </td>
+                        <td id="tdProcessed_${eadResult.id}" class="${eadResult.processDaoCssClass}">
+                            <c:choose>
+                                <c:when test="${eadResult.published}">
+                                    ${eadResult.iiifStatusNOT} | ${eadResult.iiifStatusSENT} | ${eadResult.iiifStatusOK}
+                                </c:when>
+                            </c:choose>
                         </td>
                         <td id="tdActions_${eadResult.id}" class="actions"><c:choose>
                                 <c:when test="${eadResult.queueReady}">
@@ -336,6 +346,11 @@
                                                     <s:text name="content.message.download" />
                                                 </option>
                                             </c:if>
+                                        <c:if test="${eadResult.published}">
+                                            <option value="action|processdao">
+                                                <s:text name="content.message.processdao" />
+                                            </option>
+                                        </c:if>
                                         </c:if>
                                         <c:if test="${eadResult.containWarnings}">
                                             <option value="colorbox|showwarnings.action?iswarning=true">
@@ -479,7 +494,7 @@
                         </c:when>
                         <c:when test="${results.holdingsGuide or results.sourceGuide}"><td>&nbsp;</td><td>&nbsp;</td></c:when>
                     </c:choose>
-
+                    <td>&nbsp;</td>
                     <td>&nbsp;</td>
                 </tr>
             </table>

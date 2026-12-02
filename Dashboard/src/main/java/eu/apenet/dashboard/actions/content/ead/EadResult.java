@@ -1,6 +1,8 @@
 package eu.apenet.dashboard.actions.content.ead;
 
 import eu.apenet.dashboard.actions.content.TypeResult;
+import eu.apenet.persistence.dao.CLevelDAO;
+import eu.apenet.persistence.factory.DAOFactory;
 import eu.apenet.persistence.vo.*;
 
 public class EadResult extends TypeResult {
@@ -8,6 +10,10 @@ public class EadResult extends TypeResult {
     private String eadid;
     private boolean dynamic;
     private Long units;
+
+    private Long iiifStatusOK;
+    private Long iiifStatusSENT;
+    private Long iiifStatusNOT;
 
     public EadResult(Ead ead) {
         this.eadid = ead.getEadid();
@@ -32,6 +38,12 @@ public class EadResult extends TypeResult {
         }
         this.containWarnings = ead.getWarningses().size() > 0;
         this.containValidationErrors = containValidationErrors(ead);
+
+        CLevelDAO cLevelDAO = DAOFactory.instance().getCLevelDAO();
+        iiifStatusOK = cLevelDAO.countCLevelsWithIiifStatus(ead.getEadContent(), "ok");
+        iiifStatusSENT = cLevelDAO.countCLevelsWithIiifStatus(ead.getEadContent(), "sent");
+        iiifStatusNOT = cLevelDAO.countCLevelsWithIiifStatus(ead.getEadContent(), "not");
+
     }
 
     public String getEadid() {
@@ -69,5 +81,29 @@ public class EadResult extends TypeResult {
             }
         }
         return false;
+    }
+
+    public void setIiifStatusOK(Long iiifStatusOK) {
+        this.iiifStatusOK = iiifStatusOK;
+    }
+
+    public void setIiifStatusSENT(Long iiifStatusSENT) {
+        this.iiifStatusSENT = iiifStatusSENT;
+    }
+
+    public void setIiifStatusNOT(Long iiifStatusNOT) {
+        this.iiifStatusNOT = iiifStatusNOT;
+    }
+
+    public Long getIiifStatusOK() {
+        return iiifStatusOK;
+    }
+
+    public Long getIiifStatusSENT() {
+        return iiifStatusSENT;
+    }
+
+    public Long getIiifStatusNOT() {
+        return iiifStatusNOT;
     }
 }

@@ -36,6 +36,11 @@ public class BatchEadActions extends AbstractEadActions {
 		return addBatchToQueue(QueueAction.UNPUBLISH);
 	}
 
+	@Override
+	public String processDao() {
+		return null;
+	}
+
 	public String deleteEad() {
 		return addBatchToQueue(QueueAction.DELETE);
 	}

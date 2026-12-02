@@ -83,6 +83,10 @@
             <result type="json" />
         </action>
 
+        <action name="iiifApi" class="eu.apenet.api.other.IIIFApiAction">
+            <result type="json" />
+        </action>
+
         <action name="searchSuggestApi" class="eu.apenet.api.search.SearchSuggestApiAction">
             <result type="json" />
         </action>

@@ -83,6 +83,16 @@ public class EadActions extends AbstractEadActions {
         }
     }
 
+    public String processDao() {
+        try {
+            eadService.processDao(getXmlType(), id);
+            return SUCCESS;
+        } catch (Exception e) {
+            logger.error(e.getMessage(), e);
+            return ERROR;
+        }
+    }
+
     public String deleteEad() {
         try {
             eadService.delete(getXmlType(), id);
