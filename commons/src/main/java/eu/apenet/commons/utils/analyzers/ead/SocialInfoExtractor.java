@@ -55,244 +55,245 @@ public class SocialInfoExtractor {
 //        CLevel cLevel = cLevelDAO.findById((long)97351);
 //        String jsonContents = SocialUtils.getJsonInfoForCLevel(repoPath, cLevel);
 
-        //Get the publisher from the database
-        ArchivalInstitution archivalInstitution = null;
-        if (eadContent.getFindingAid() != null) {
-            archivalInstitution = eadContent.getFindingAid().getArchivalInstitution();
-        } else if (eadContent.getHoldingsGuide() != null) {
-            archivalInstitution = eadContent.getHoldingsGuide().getArchivalInstitution();
-        } else if (eadContent.getSourceGuide() != null) {
-            archivalInstitution = eadContent.getSourceGuide().getArchivalInstitution();
-        }
-        String publisher = archivalInstitution.getAiname();
-
-
-        String localPath = eadContent.getEad().getPath();
-        String fullPath = repoPath + localPath;
-        File eadXmlFile = new File(fullPath);
-
-        String temp = eadXmlFile.getParent();
-        temp = temp.replace("/repo/", "/social/");
-        String newDir = temp + File.separator + eadContent.getEcId();
-        if (writeToFile) {
-            File newDirFile = new File((newDir));
-            if (newDirFile.exists()) {
-                try {
-                    FileUtils.deleteDirectory(newDirFile);
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
+        if (eadContent != null) {
+            //Get the publisher from the database
+            ArchivalInstitution archivalInstitution = null;
+            if (eadContent.getFindingAid() != null) {
+                archivalInstitution = eadContent.getFindingAid().getArchivalInstitution();
+            } else if (eadContent.getHoldingsGuide() != null) {
+                archivalInstitution = eadContent.getHoldingsGuide().getArchivalInstitution();
+            } else if (eadContent.getSourceGuide() != null) {
+                archivalInstitution = eadContent.getSourceGuide().getArchivalInstitution();
             }
-            newDirFile.mkdirs();
-        }
+            String publisher = archivalInstitution.getAiname();
 
-        XMLInputFactory xmlInputFactory = XMLInputFactory.newInstance();
-        XMLEventReader reader = null;
-        try {
-            reader = xmlInputFactory.createXMLEventReader(new FileInputStream(eadXmlFile.getAbsoluteFile()));
 
-            if (reader != null) {
-                CInfo arcDescInfo = new CInfo();
-                arcDescInfo.defaultTitle = eadContent.getUnittitle();
-                if (eadContent.getUnittitle() == null) {
-                    arcDescInfo.defaultTitle = eadContent.getTitleproper();
+            String localPath = eadContent.getEad().getPath();
+            String fullPath = repoPath + localPath;
+            File eadXmlFile = new File(fullPath);
+
+            String temp = eadXmlFile.getParent();
+            temp = temp.replace("/repo/", "/social/");
+            String newDir = temp + File.separator + eadContent.getEcId();
+            if (writeToFile) {
+                File newDirFile = new File((newDir));
+                if (newDirFile.exists()) {
+                    try {
+                        FileUtils.deleteDirectory(newDirFile);
+                    } catch (IOException e) {
+                        e.printStackTrace();
+                    }
                 }
-                arcDescInfo.publisher = publisher;
-                CInfo currentCInfo = null;
-                Stack<CInfo> stack = new Stack<>();
+                newDirFile.mkdirs();
+            }
 
-                boolean inArchDesc = false;
-                boolean inCUnitTitle = false;
-                boolean inArcDescUnitTitle = false;
-                boolean inArcDescTitleProper = false;
-                Map<String, Integer> orderMap = new HashMap<>();
-                boolean inScopeContent = false;
-                boolean inScopeContentP = false;
-                String pContent = "";
-                boolean inControlAccess = false;
-                boolean inSubject = false;
-                boolean inCorpname = false;
-                boolean inPersname = false;
-                boolean inGeoname = false;
-                boolean inFamname = false;
-                boolean inName = false;
+            XMLInputFactory xmlInputFactory = XMLInputFactory.newInstance();
+            XMLEventReader reader = null;
+            try {
+                reader = xmlInputFactory.createXMLEventReader(new FileInputStream(eadXmlFile.getAbsoluteFile()));
 
-                while (reader.hasNext()) {
-                    XMLEvent nextEvent = reader.nextEvent();
-                    if (nextEvent.isStartElement()) {
-                        StartElement startElement = nextEvent.asStartElement();
+                if (reader != null) {
+                    CInfo arcDescInfo = new CInfo();
+                    arcDescInfo.defaultTitle = eadContent.getUnittitle();
+                    if (eadContent.getUnittitle() == null) {
+                        arcDescInfo.defaultTitle = eadContent.getTitleproper();
+                    }
+                    arcDescInfo.publisher = publisher;
+                    CInfo currentCInfo = null;
+                    Stack<CInfo> stack = new Stack<>();
 
-                        if (startElement.getName().getLocalPart().equals("archdesc")) {
-                            inArchDesc = true;
-                        } else if (startElement.getName().getLocalPart().equals("c")) {
-                            CInfo cInfo = new CInfo();
-                            cInfo.publisher = publisher;
+                    boolean inArchDesc = false;
+                    boolean inCUnitTitle = false;
+                    boolean inArcDescUnitTitle = false;
+                    boolean inArcDescTitleProper = false;
+                    Map<String, Integer> orderMap = new HashMap<>();
+                    boolean inScopeContent = false;
+                    boolean inScopeContentP = false;
+                    String pContent = "";
+                    boolean inControlAccess = false;
+                    boolean inSubject = false;
+                    boolean inCorpname = false;
+                    boolean inPersname = false;
+                    boolean inGeoname = false;
+                    boolean inFamname = false;
+                    boolean inName = false;
 
-                            //calculate order
-                            String whatToCheck = null;
-                            if (!stack.empty()) {
-                                CInfo cInfo1 = stack.peek();
-                                whatToCheck = cInfo1.order;
-                            }
-                            int order = 0;
-                            if (orderMap.containsKey(whatToCheck)) {
-                                order = orderMap.get(whatToCheck);
-                            }
-                            orderMap.put(whatToCheck, order + 1);
-                            cInfo.order = (whatToCheck == null ? ("" + order) : (whatToCheck + "." + order));
-                            currentCInfo = stack.push(cInfo);
-                        } else if (startElement.getName().getLocalPart().equals("unittitle")) {
-                            if (!stack.empty()) {
-                                inCUnitTitle = true;
-                            } else if (inArchDesc) {
-                                inArcDescUnitTitle = true;
-                            }
-                        } else if (startElement.getName().getLocalPart().equals("titleproper")) {
-                            inArcDescTitleProper = true;
-                        } else if (startElement.getName().getLocalPart().equals("scopecontent")) {
-                            inScopeContent = true;
-                        } else if (startElement.getName().getLocalPart().equals("p")) {
-                            if (inScopeContent) {
-                                inScopeContentP = true;
-                            }
-                        } else if (startElement.getName().getLocalPart().equals("dao")) {
-                            if (currentCInfo != null) {
-                                Attribute titleAttribute = startElement.getAttributeByName(new QName("http://www.w3.org/1999/xlink", "title", "xlink"));
-                                Attribute hrefAttribute = startElement.getAttributeByName(new QName("http://www.w3.org/1999/xlink", "href", "xlink"));
-                                if (hrefAttribute != null && titleAttribute != null) {
-                                    currentCInfo.addDao(titleAttribute.getValue(), hrefAttribute.getValue());
-                                } else if (hrefAttribute != null) {
-                                    currentCInfo.addDao("null", hrefAttribute.getValue());
+                    while (reader.hasNext()) {
+                        XMLEvent nextEvent = reader.nextEvent();
+                        if (nextEvent.isStartElement()) {
+                            StartElement startElement = nextEvent.asStartElement();
+
+                            if (startElement.getName().getLocalPart().equals("archdesc")) {
+                                inArchDesc = true;
+                            } else if (startElement.getName().getLocalPart().equals("c")) {
+                                CInfo cInfo = new CInfo();
+                                cInfo.publisher = publisher;
+
+                                //calculate order
+                                String whatToCheck = null;
+                                if (!stack.empty()) {
+                                    CInfo cInfo1 = stack.peek();
+                                    whatToCheck = cInfo1.order;
                                 }
-                            }
-                        } else if (startElement.getName().getLocalPart().equals("controlaccess")) {
-                            inControlAccess = true;
-                        } else if (startElement.getName().getLocalPart().equals("subject")) {
-                            if (inControlAccess) {
-                                inSubject = true;
-                            }
-                        } else if (startElement.getName().getLocalPart().equals("corpname")) {
-                            if (inControlAccess) {
-                                inCorpname = true;
-                            }
-                        } else if (startElement.getName().getLocalPart().equals("geoname")) {
-                            if (inControlAccess) {
-                                inGeoname = true;
-                            }
-                        } else if (startElement.getName().getLocalPart().equals("persname")) {
-                            if (inControlAccess) {
-                                inPersname = true;
-                            }
-                        } else if (startElement.getName().getLocalPart().equals("famname")) {
-                            if (inControlAccess) {
-                                inFamname = true;
-                            }
-                        } else if (startElement.getName().getLocalPart().equals("name")) {
-                            if (inControlAccess) {
-                                inName = true;
-                            }
-                        }
-                    } else if (nextEvent.isEndElement()) {
-                        EndElement endElement = nextEvent.asEndElement();
-
-                        if (endElement.getName().getLocalPart().equals("c")) {
-                            currentCInfo = stack.pop();
-
-                            //Fill empty fields using the parent(s)
-                            fillCInfoEmptyFields(currentCInfo, stack, arcDescInfo);
-
-                            Map jsonMap = writeCInfo(newDir, currentCInfo, writeToFile);
-                            if (jsonMap != null) {
-                                response.put(currentCInfo.order, jsonMap);
-                            }
-                        } else if (endElement.getName().getLocalPart().equals("archdesc")) {
-                            inArchDesc = false;
-                            Map jsonMap = writeArcDescInfo(newDir, arcDescInfo, writeToFile);
-                            if (jsonMap != null) {
-                                response.put("archdesc", jsonMap);
-                            }
-                        } else if (endElement.getName().getLocalPart().equals("unittitle")) {
-                            if (!stack.empty()) {
-                                inCUnitTitle = false;
-                            } else if (inArcDescUnitTitle) {
-                                inArcDescUnitTitle = false;
-                            }
-                        } else if (endElement.getName().getLocalPart().equals("titleproper")) {
-                            if (inArcDescTitleProper) {
-                                inArcDescTitleProper = false;
-                            }
-                        } else if (endElement.getName().getLocalPart().equals("p")) {
-                            if (inScopeContentP) {
+                                int order = 0;
+                                if (orderMap.containsKey(whatToCheck)) {
+                                    order = orderMap.get(whatToCheck);
+                                }
+                                orderMap.put(whatToCheck, order + 1);
+                                cInfo.order = (whatToCheck == null ? ("" + order) : (whatToCheck + "." + order));
+                                currentCInfo = stack.push(cInfo);
+                            } else if (startElement.getName().getLocalPart().equals("unittitle")) {
+                                if (!stack.empty()) {
+                                    inCUnitTitle = true;
+                                } else if (inArchDesc) {
+                                    inArcDescUnitTitle = true;
+                                }
+                            } else if (startElement.getName().getLocalPart().equals("titleproper")) {
+                                inArcDescTitleProper = true;
+                            } else if (startElement.getName().getLocalPart().equals("scopecontent")) {
+                                inScopeContent = true;
+                            } else if (startElement.getName().getLocalPart().equals("p")) {
+                                if (inScopeContent) {
+                                    inScopeContentP = true;
+                                }
+                            } else if (startElement.getName().getLocalPart().equals("dao")) {
                                 if (currentCInfo != null) {
-                                    currentCInfo.addScopeContent(pContent);
-                                } else {
-                                    arcDescInfo.addScopeContent(pContent);
+                                    Attribute titleAttribute = startElement.getAttributeByName(new QName("http://www.w3.org/1999/xlink", "title", "xlink"));
+                                    Attribute hrefAttribute = startElement.getAttributeByName(new QName("http://www.w3.org/1999/xlink", "href", "xlink"));
+                                    if (hrefAttribute != null && titleAttribute != null) {
+                                        currentCInfo.addDao(titleAttribute.getValue(), hrefAttribute.getValue());
+                                    } else if (hrefAttribute != null) {
+                                        currentCInfo.addDao("null", hrefAttribute.getValue());
+                                    }
                                 }
-                                inScopeContentP = false;
-                                pContent = "";
+                            } else if (startElement.getName().getLocalPart().equals("controlaccess")) {
+                                inControlAccess = true;
+                            } else if (startElement.getName().getLocalPart().equals("subject")) {
+                                if (inControlAccess) {
+                                    inSubject = true;
+                                }
+                            } else if (startElement.getName().getLocalPart().equals("corpname")) {
+                                if (inControlAccess) {
+                                    inCorpname = true;
+                                }
+                            } else if (startElement.getName().getLocalPart().equals("geoname")) {
+                                if (inControlAccess) {
+                                    inGeoname = true;
+                                }
+                            } else if (startElement.getName().getLocalPart().equals("persname")) {
+                                if (inControlAccess) {
+                                    inPersname = true;
+                                }
+                            } else if (startElement.getName().getLocalPart().equals("famname")) {
+                                if (inControlAccess) {
+                                    inFamname = true;
+                                }
+                            } else if (startElement.getName().getLocalPart().equals("name")) {
+                                if (inControlAccess) {
+                                    inName = true;
+                                }
                             }
-                        } else if (endElement.getName().getLocalPart().equals("scopecontent")) {
-                            inScopeContent = false;
-                        } else if (endElement.getName().getLocalPart().equals("controlaccess")) {
-                            inControlAccess = false;
-                        } else if (endElement.getName().getLocalPart().equals("subject")) {
-                            if (inControlAccess) {
-                                inSubject = false;
-                            }
-                        } else if (endElement.getName().getLocalPart().equals("corpname")) {
-                            if (inControlAccess) {
-                                inCorpname = false;
-                            }
-                        } else if (endElement.getName().getLocalPart().equals("persname")) {
-                            if (inControlAccess) {
-                                inPersname = false;
-                            }
-                        } else if (endElement.getName().getLocalPart().equals("geoname")) {
-                            if (inControlAccess) {
-                                inGeoname = false;
-                            }
-                        } else if (endElement.getName().getLocalPart().equals("famname")) {
-                            if (inControlAccess) {
-                                inFamname = false;
-                            }
-                        } else if (endElement.getName().getLocalPart().equals("name")) {
-                            if (inControlAccess) {
-                                inName = false;
-                            }
-                        }
-                    } else if (nextEvent.isCharacters()) {
-                        if (inCUnitTitle) {
-                            currentCInfo.addUnitTitle(nextEvent.asCharacters().getData());
-                        } else if (inArcDescUnitTitle) {
-                            arcDescInfo.addUnitTitle(nextEvent.asCharacters().getData());
-                        } else if (inArcDescTitleProper) {
-                            arcDescInfo.titleProper = nextEvent.asCharacters().getData();
-                        } else if (inScopeContentP) {
-                            pContent += " " + nextEvent.asCharacters().getData();
-                        } else if (inSubject || inCorpname || inPersname || inFamname || inGeoname || inName) {
-                            String type = null;
-                            if (inSubject) type = "subject";
-                            if (inCorpname) type = "corpname";
-                            if (inPersname) type = "persname";
-                            if (inFamname) type = "famname";
-                            if (inGeoname) type = "geoname";
-                            if (inName) type = "name";
+                        } else if (nextEvent.isEndElement()) {
+                            EndElement endElement = nextEvent.asEndElement();
 
-                            if (currentCInfo != null) {
-                                currentCInfo.addKeyword(type, nextEvent.asCharacters().getData());
-                            } else {
-                                arcDescInfo.addKeyword(type, nextEvent.asCharacters().getData());
+                            if (endElement.getName().getLocalPart().equals("c")) {
+                                currentCInfo = stack.pop();
+
+                                //Fill empty fields using the parent(s)
+                                fillCInfoEmptyFields(currentCInfo, stack, arcDescInfo);
+
+                                Map jsonMap = writeCInfo(newDir, currentCInfo, writeToFile);
+                                if (jsonMap != null) {
+                                    response.put(currentCInfo.order, jsonMap);
+                                }
+                            } else if (endElement.getName().getLocalPart().equals("archdesc")) {
+                                inArchDesc = false;
+                                Map jsonMap = writeArcDescInfo(newDir, arcDescInfo, writeToFile);
+                                if (jsonMap != null) {
+                                    response.put("archdesc", jsonMap);
+                                }
+                            } else if (endElement.getName().getLocalPart().equals("unittitle")) {
+                                if (!stack.empty()) {
+                                    inCUnitTitle = false;
+                                } else if (inArcDescUnitTitle) {
+                                    inArcDescUnitTitle = false;
+                                }
+                            } else if (endElement.getName().getLocalPart().equals("titleproper")) {
+                                if (inArcDescTitleProper) {
+                                    inArcDescTitleProper = false;
+                                }
+                            } else if (endElement.getName().getLocalPart().equals("p")) {
+                                if (inScopeContentP) {
+                                    if (currentCInfo != null) {
+                                        currentCInfo.addScopeContent(pContent);
+                                    } else {
+                                        arcDescInfo.addScopeContent(pContent);
+                                    }
+                                    inScopeContentP = false;
+                                    pContent = "";
+                                }
+                            } else if (endElement.getName().getLocalPart().equals("scopecontent")) {
+                                inScopeContent = false;
+                            } else if (endElement.getName().getLocalPart().equals("controlaccess")) {
+                                inControlAccess = false;
+                            } else if (endElement.getName().getLocalPart().equals("subject")) {
+                                if (inControlAccess) {
+                                    inSubject = false;
+                                }
+                            } else if (endElement.getName().getLocalPart().equals("corpname")) {
+                                if (inControlAccess) {
+                                    inCorpname = false;
+                                }
+                            } else if (endElement.getName().getLocalPart().equals("persname")) {
+                                if (inControlAccess) {
+                                    inPersname = false;
+                                }
+                            } else if (endElement.getName().getLocalPart().equals("geoname")) {
+                                if (inControlAccess) {
+                                    inGeoname = false;
+                                }
+                            } else if (endElement.getName().getLocalPart().equals("famname")) {
+                                if (inControlAccess) {
+                                    inFamname = false;
+                                }
+                            } else if (endElement.getName().getLocalPart().equals("name")) {
+                                if (inControlAccess) {
+                                    inName = false;
+                                }
+                            }
+                        } else if (nextEvent.isCharacters()) {
+                            if (inCUnitTitle) {
+                                currentCInfo.addUnitTitle(nextEvent.asCharacters().getData());
+                            } else if (inArcDescUnitTitle) {
+                                arcDescInfo.addUnitTitle(nextEvent.asCharacters().getData());
+                            } else if (inArcDescTitleProper) {
+                                arcDescInfo.titleProper = nextEvent.asCharacters().getData();
+                            } else if (inScopeContentP) {
+                                pContent += " " + nextEvent.asCharacters().getData();
+                            } else if (inSubject || inCorpname || inPersname || inFamname || inGeoname || inName) {
+                                String type = null;
+                                if (inSubject) type = "subject";
+                                if (inCorpname) type = "corpname";
+                                if (inPersname) type = "persname";
+                                if (inFamname) type = "famname";
+                                if (inGeoname) type = "geoname";
+                                if (inName) type = "name";
+
+                                if (currentCInfo != null) {
+                                    currentCInfo.addKeyword(type, nextEvent.asCharacters().getData());
+                                } else {
+                                    arcDescInfo.addKeyword(type, nextEvent.asCharacters().getData());
+                                }
                             }
                         }
                     }
                 }
+            } catch (XMLStreamException e) {
+                e.printStackTrace();
+            } catch (FileNotFoundException e) {
+                e.printStackTrace();
             }
-        } catch (XMLStreamException e) {
-            e.printStackTrace();
-        } catch (FileNotFoundException e) {
-            e.printStackTrace();
         }
-
         return response;
     }
 
