@@ -6,9 +6,9 @@
 package eu.archivesportaleurope.apeapi.resources;
 
 import eu.archivesportaleurope.apeapi.common.datatypes.ServerConstants;
-import eu.archivesportaleurope.apeapi.request.InstituteDocRequest;
-import eu.archivesportaleurope.apeapi.request.PageRequest;
+import eu.archivesportaleurope.apeapi.request.*;
 import eu.archivesportaleurope.apeapi.response.ArchivalInstitutesResponse;
+import eu.archivesportaleurope.apeapi.response.CountriesResponse;
 import eu.archivesportaleurope.apeapi.response.ead.InstituteEadResponseSet;
 import eu.archivesportaleurope.apeapi.services.AiStatService;
 import eu.archivesportaleurope.apeapi.services.EadSearchService;
@@ -49,6 +49,24 @@ public class ArchivalInstituteStatResource extends ApiServiceProcessor {
     EadSearchService eadSearch;
 
     @POST
+    @Path("/getCountries")
+    @PreAuthorize("hasRole('ROLE_USER')")
+    @ApiOperation(value = "List of Countries", response = CountriesResponse.class)
+    @ApiResponses(value = {
+            @ApiResponse(code = 500, message = "Internal server error"),
+            @ApiResponse(code = 400, message = "Bad request"),
+            @ApiResponse(code = 401, message = "Unauthorized")
+    })
+    @Consumes({ServerConstants.APE_API_V1})
+    public Response getCountries(@ApiParam(value = "Page request by count and startIndex", required = true)
+                                  @Valid CountriesRequest request) {
+        ApiService apiService = () -> {
+            return Response.ok().entity(aiStatService.getCountries((request.getStartIndex() < 0) ? 0 : request.getStartIndex(), request.getCount(), request.getQ())).build();
+        };
+        return super.process(apiService);
+    }
+
+    @POST
     @Path("/getInstitutes")
     @PreAuthorize("hasRole('ROLE_USER')")
     @ApiOperation(value = "List of Archival institutes", response = ArchivalInstitutesResponse.class)
@@ -58,10 +76,10 @@ public class ArchivalInstituteStatResource extends ApiServiceProcessor {
         @ApiResponse(code = 401, message = "Unauthorized")
     })
     @Consumes({ServerConstants.APE_API_V1})
-    public Response getInsByOpenData(@ApiParam(value = "Page request by count and startIndex", required = true)
-            @Valid PageRequest request) {
+    public Response getInstitutes(@ApiParam(value = "Page request by count and startIndex", required = true)
+            @Valid InstitutesRequest request) {
         ApiService apiService = () -> {
-            return Response.ok().entity(aiStatService.getAiWithOpenDataEnabled((request.getStartIndex() < 0) ? 0 : request.getStartIndex(), request.getCount())).build();
+            return Response.ok().entity(aiStatService.getAi((request.getStartIndex() < 0) ? 0 : request.getStartIndex(), request.getCount(), request.isExtended(), request.getOpenData(), request.getCountryId())).build();
         };
         return super.process(apiService);
     }
@@ -76,12 +94,31 @@ public class ArchivalInstituteStatResource extends ApiServiceProcessor {
         @ApiResponse(code = 401, message = "Unauthorized")
     })
     @Consumes({ServerConstants.APE_API_V1})
-    public Response getInsDocument(@ApiParam(value = "Search EAD units\nCount should not be more than 50", required = true)
+    public Response getInstituteDocuments(@ApiParam(value = "Search EAD units\nCount should not be more than 50", required = true)
             @Valid InstituteDocRequest request) {
         ApiService apiService = () -> {
             QueryResponse queryResponse = eadSearch.searchDocPerInstitute(request);
             InstituteEadResponseSet eadResponseSet = new InstituteEadResponseSet(queryResponse);
             return Response.ok().entity(eadResponseSet).build();
+        };
+        return super.process(apiService);
+    }
+
+    @POST
+    @Path("/")
+    @PreAuthorize("hasRole('ROLE_USER')")
+    @ApiOperation(value = "Info about an Archival institute", response = ArchivalInstitutesResponse.class)
+    @ApiResponses(value = {
+            @ApiResponse(code = 500, message = "Internal server error"),
+            @ApiResponse(code = 400, message = "Bad request"),
+            @ApiResponse(code = 401, message = "Unauthorized"),
+            @ApiResponse(code = 404, message = "Resource not found")
+    })
+    @Consumes({ServerConstants.APE_API_V1})
+    public Response getInstituteInfo(@ApiParam(value = "Retrieve information for specific institution", required = true)
+                                     @Valid InstituteRequest request) {
+        ApiService apiService = () -> {
+            return Response.ok().entity(aiStatService.getAiInfo(request.getInstituteId())).build();
         };
         return super.process(apiService);
     }

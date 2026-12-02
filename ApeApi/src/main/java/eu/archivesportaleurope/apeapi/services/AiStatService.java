@@ -5,14 +5,20 @@
  */
 package eu.archivesportaleurope.apeapi.services;
 
+import eu.archivesportaleurope.apeapi.response.ArchivalInstituteResponse;
 import eu.archivesportaleurope.apeapi.response.ArchivalInstitutesResponse;
+import eu.archivesportaleurope.apeapi.response.CountriesResponse;
 
 /**
  *
  * @author kaisar
  */
-@FunctionalInterface
+//@FunctionalInterface
 public interface AiStatService {
 
-    ArchivalInstitutesResponse getAiWithOpenDataEnabled(int startIndex, int count);
+    ArchivalInstitutesResponse getAi(int startIndex, int count, boolean extended, Boolean open, Integer countryId);
+
+    CountriesResponse getCountries(int startIndex, int count, String q);
+
+    ArchivalInstituteResponse getAiInfo(Integer instituteId);
 }

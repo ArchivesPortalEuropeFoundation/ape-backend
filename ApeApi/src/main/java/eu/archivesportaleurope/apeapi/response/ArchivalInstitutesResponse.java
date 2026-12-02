@@ -25,10 +25,10 @@ public class ArchivalInstitutesResponse {
         this.institutes = new ArrayList<>();
     }
 
-    public ArchivalInstitutesResponse(List<ArchivalInstitution> ais) {
+    public ArchivalInstitutesResponse(List<ArchivalInstitution> ais, boolean extended) {
         this();
         for (ArchivalInstitution ai : ais) {
-            this.addInstitutes(new ArchivalInstituteResponse(ai));
+            this.addInstitutes(new ArchivalInstituteResponse(ai, extended));
         }
     }
 
