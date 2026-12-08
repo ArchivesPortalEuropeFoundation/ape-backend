@@ -447,8 +447,11 @@ public class EadService extends AbstractService {
                 UpFile upFile = queueItem.getUpFile();
                 try {
 
+                    // The EAD reference must be removed before DeleteTask deletes the EAD.
+                    // The up_file reference is kept until the end: while it is linked to the
+                    // queue item, the file is not listed as a new upload (getNewUpFiles) and
+                    // the user cannot process or delete it in parallel.
                     queueItem.setEad(null);
-                    queueItem.setUpFile(null);
                     queueItemDAO.store(queueItem);
 
                     if (queueAction.isOverwriteAction()) {
@@ -459,8 +462,6 @@ public class EadService extends AbstractService {
                         new DeleteTask().execute(ead, preferences);
                         eadDeleted = true;
                         new CreateEadTask().execute(xmlType, upFile, aiId);
-                        DAOFactory.instance().getUpFileDAO().delete(upFile);
-                        upFileDeleted = true;
                     } else if (queueAction.isDeleteAction()) {
                         new DeleteFromEuropeanaTask().execute(ead, preferences);
                         new DeleteEseEdmTask().execute(ead, preferences);
@@ -468,7 +469,14 @@ public class EadService extends AbstractService {
                         new DeleteTask().execute(ead, preferences);
                         eadDeleted = true;
                     }
-                    queueItemDAO.delete(queueItem);
+                    // Delete the queue item and its up_file together, queue item first (FK queue.uf_id).
+                    JpaUtil.beginDatabaseTransaction();
+                    queueItemDAO.deleteSimple(queueItem);
+                    if (queueAction.isOverwriteAction() && upFile != null) {
+                        DAOFactory.instance().getUpFileDAO().deleteSimple(upFile);
+                    }
+                    JpaUtil.commitDatabaseTransaction();
+                    upFileDeleted = true;
                 } catch (Exception e) {
                     if (!eadDeleted) {
                         queueItem.setEad(ead);
@@ -603,9 +611,11 @@ public class EadService extends AbstractService {
             if ((ead = doesFileExist(upFile, eadid, xmlType)) != null) {
                 if (ingestionprofileDefaultExistingFileAction.isOverwrite()) {
                     boolean eadDeleted = false;
+                    boolean upFileDeleted = false;
                     try {
+                        // Keep the up_file linked to the queue item until the new EAD is created,
+                        // so it is not listed as a new upload while it is being processed.
                         queueItem.setEad(null);
-                        queueItem.setUpFile(null);
                         queueItemDAO.store(queueItem);
 
                         Integer aiId = ead.getAiId();
@@ -615,14 +625,17 @@ public class EadService extends AbstractService {
                         new DeleteTask().execute(ead, preferences);
                         eadDeleted = true;
                         newEad = new CreateEadTask().execute(xmlType, upFile, aiId);
-                        DAOFactory.instance().getUpFileDAO().delete(upFile);
+                        // Unlink and delete the up_file in one transaction.
+                        queueItem.setUpFile(null);
+                        queueItemDAO.storeAndDeleteBatch(Arrays.asList(new Object[]{queueItem}), Arrays.asList(new Object[]{upFile}));
+                        upFileDeleted = true;
                     } catch (Exception e) {
                         if (!eadDeleted) {
                             queueItem.setEad(ead);
                             ead.setQueuing(QueuingState.ERROR);
                             eadDAO.store(ead);
                         }
-                        if (upFile != null) {
+                        if (!upFileDeleted && upFile != null) {
                             queueItem.setUpFile(upFile);
                         }
                         String err = "eadid: " + ead.getEadid() + " - id: " + ead.getId() + " - type: " + xmlType.getName();

@@ -84,7 +84,8 @@ public class QueueTask implements Runnable {
                     UserService.sendExceptionToAdmin("Queue processing is stopped and dashboard is in maintenance mode, due to database exception", e);
                 } catch (Throwable e) {
                     exception = true;
-                    UserService.sendExceptionToAdmin("Queue processing is stopped and dashboard is in maintenance mode, due to solr search engine exception", e);
+                    // Not only Solr errors end up here: any unexpected exception from processQueue does.
+                    UserService.sendExceptionToAdmin("Queue processing is stopped and dashboard is in maintenance mode, due to an unexpected exception (e.g. solr search engine): " + e.getClass().getSimpleName(), e);
                     try {
                         JpaUtil.rollbackDatabaseTransaction();
                     } catch (Exception de) {
@@ -197,7 +198,17 @@ public class QueueTask implements Runnable {
                 throw e;
             } catch (Throwable e) {
                 LOGGER.error("queueId: " + queueId + " - " + APEnetUtilities.generateThrowableLog(e));
-                JpaUtil.rollbackDatabaseTransaction();
+                try {
+                    JpaUtil.rollbackDatabaseTransaction();
+                } catch (Exception re) {
+                    LOGGER.error("queueId: " + queueId + " - rollback failed: " + re.getMessage());
+                }
+                /*
+                 * Start from a clean session: the failed entities (e.g. a queue item that
+                 * references a deleted up_file) must not be flushed again when the error
+                 * is stored, otherwise the whole queue stops.
+                 */
+                JpaUtil.closeDatabaseSession();
                 /*
                  * it is unexcepted that this error occurred. put priority on 0,
                  * to the queue could go futher.
@@ -205,11 +216,15 @@ public class QueueTask implements Runnable {
                 JpaUtil.beginDatabaseTransaction();
                 if (queueId > -1) {
                     QueueItem queueItem = queueItemDAO.findById(queueId);
-                    if (queueItem.getPriority() > 0) {
-                        queueItem.setPriority(0);
+                    if (queueItem != null) {
+                        if (queueItem.getPriority() > 0) {
+                            queueItem.setPriority(0);
+                        }
+                        queueItem.setErrors(new Date() + ". Error: " + APEnetUtilities.generateThrowableLog(e));
+                        queueItemDAO.updateSimple(queueItem);
+                    } else {
+                        LOGGER.warn("queueId: " + queueId + " - queue item does not exist anymore");
                     }
-                    queueItem.setErrors(new Date() + ". Error: " + APEnetUtilities.generateThrowableLog(e));
-                    queueItemDAO.updateSimple(queueItem);
                 }
                 JpaUtil.commitDatabaseTransaction();
                 /*

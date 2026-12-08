@@ -46,6 +46,7 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Properties;
@@ -480,8 +481,9 @@ public class Ead3Service extends AbstractService {
                 UpFile upFile = queueItem.getUpFile();
                 try {
 
+                    // Keep the up_file linked until the end, so it is not listed as a new upload
+                    // (getNewUpFiles) while the queue is processing it.
                     queueItem.setEad3(null);
-                    queueItem.setUpFile(null);
                     queueItemDAO.store(queueItem);
 
                     if (queueAction.isOverwriteAction()) {
@@ -491,8 +493,6 @@ public class Ead3Service extends AbstractService {
                         new DeleteTask().execute(ead3, preferences);
                         eacDeleted = true;
                         new CreateEad3Task().execute(xmlType, upFile, aiId, ead3.getIdentifier(), ead3.getTitle());
-                        DAOFactory.instance().getUpFileDAO().delete(upFile);
-                        upFileDeleted = true;
                     } else if (queueAction.isDeleteAction()) {
                         if (ead3.isPublished()) {
                             new UnpublishTask().execute(ead3, preferences);
@@ -500,8 +500,14 @@ public class Ead3Service extends AbstractService {
                         new DeleteTask().execute(ead3, preferences);
                         eacDeleted = true;
                     }
-//                    DAOFactory.instance().getQueueItemDAO().deleteSimple(queueItem);
-                    queueItemDAO.delete(queueItem);
+                    // Delete the queue item and its up_file together, queue item first (FK queue.uf_id).
+                    JpaUtil.beginDatabaseTransaction();
+                    queueItemDAO.deleteSimple(queueItem);
+                    if (queueAction.isOverwriteAction() && upFile != null) {
+                        DAOFactory.instance().getUpFileDAO().deleteSimple(upFile);
+                    }
+                    JpaUtil.commitDatabaseTransaction();
+                    upFileDeleted = true;
                 } catch (Exception e) {
                     if (!eacDeleted) {
                         queueItem.setEad3(ead3);
@@ -644,9 +650,10 @@ public class Ead3Service extends AbstractService {
             if ((ead3 = doesFileExist(upFile, eadid)) != null) {
                 if (ingestionprofileDefaultExistingFileAction.isOverwrite()) {
                     boolean ead3Deleted = false;
+                    boolean upFileDeleted = false;
                     try {
+                        // Keep the up_file linked until the new EAD3 is created.
                         queueItem.setEad(null);
-                        queueItem.setUpFile(null);
                         queueItemDAO.store(queueItem);
 
                         Integer aiId = ead3.getAiId();
@@ -656,14 +663,17 @@ public class Ead3Service extends AbstractService {
                         new DeleteTask().execute(ead3, preferences);
                         ead3Deleted = true;
                         newEad3 = new CreateEad3Task().execute(xmlType, upFile, aiId, eadid, title);
-                        DAOFactory.instance().getUpFileDAO().delete(upFile);
+                        // Unlink and delete the up_file in one transaction.
+                        queueItem.setUpFile(null);
+                        queueItemDAO.storeAndDeleteBatch(Arrays.asList(new Object[]{queueItem}), Arrays.asList(new Object[]{upFile}));
+                        upFileDeleted = true;
                     } catch (Exception e) {
                         if (!ead3Deleted) {
                             queueItem.setEad3(ead3);
                             ead3.setQueuing(QueuingState.ERROR);
                             ead3DAO.store(ead3);
                         }
-                        if (upFile != null) {
+                        if (!upFileDeleted && upFile != null) {
                             queueItem.setUpFile(upFile);
                         }
                         String err = "eadid: " + ead3.getIdentifier() + " - id: " + ead3.getId() + " - type: " + xmlType.getName();
@@ -691,9 +701,9 @@ public class Ead3Service extends AbstractService {
                 }
             } else {
                 newEad3 = new CreateEad3Task().execute(xmlType, upFile, upFile.getAiId(), eadid, title);
+                // Unlink and delete the up_file in one transaction.
                 queueItem.setUpFile(null);
-                queueItemDAO.store(queueItem);
-                DAOFactory.instance().getUpFileDAO().delete(upFile);
+                queueItemDAO.storeAndDeleteBatch(Arrays.asList(new Object[]{queueItem}), Arrays.asList(new Object[]{upFile}));
             }
 
             if (continueTask) {

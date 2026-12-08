@@ -287,6 +287,15 @@ public class ExistingFilesChecker {
         String result = "no exists";
         
         LOG.info("Checking file: " + fileUnit.getFileName());
+
+        // Do not touch an upload that the queue is already processing or that no longer
+        // exists (e.g. the page was submitted again after the file was processed).
+        String unavailableReason = getUnavailableReason(fileUnit);
+        if (unavailableReason != null) {
+            LOG.warn("Skipping file " + fileUnit.getFileName() + " (up_file id: " + fileUnit.getFileId() + "): " + unavailableReason);
+            additionalErrors = unavailableReason;
+            return STATUS_ERROR;
+        }
         
         if (fileUnit.getFileType().equals("xsl")) {
             // The file has XSL format
@@ -1148,6 +1157,29 @@ public class ExistingFilesChecker {
 
     // This method removes the entry which has ufId as the primary key from up_files table
     /**
+     * Checks that an uploaded file can still be processed by the user.
+     *
+     * @param fileUnit The uploaded file.
+     * @return null if the file can be processed, otherwise the reason why not.
+     */
+    private String getUnavailableReason(FileUnit fileUnit) {
+        Integer ufId = fileUnit.getFileId();
+        if (ufId != null) {
+            if (DAOFactory.instance().getQueueItemDAO().isUpFileInQueue(ufId)) {
+                return "The file is already being processed by the queue.";
+            }
+            if (upFileDao.findById(ufId) == null) {
+                return "The file has already been processed or removed.";
+            }
+        }
+        File uploaded = new File(this.uploadedFilesPath + fileUnit.getFilePath() + fileUnit.getFileName());
+        if (!uploaded.exists()) {
+            return "The uploaded file does not exist anymore. It may have already been processed.";
+        }
+        return null;
+    }
+
+    /**
      * Removes the entry which has <i>ufId</i> as primary key from
      * <b>up_files</b> table.
      *
@@ -1156,10 +1188,19 @@ public class ExistingFilesChecker {
      * @throws APEnetException
      */
     private void deleteFileFromDDBB(Integer ufId) throws APEnetException {
+        // Never delete an up_file that is missing or still referenced by the queue.
+        // Callers treat the exception as a database error and leave the file on disk.
+        if (DAOFactory.instance().getQueueItemDAO().isUpFileInQueue(ufId)) {
+            LOG.warn("The file uploaded with ID = '" + ufId + "' is in the queue, it will not be removed from up_file table");
+            throw new APEnetException("The uploaded file is being processed by the queue");
+        }
+        UpFile upFile = upFileDao.findById(ufId);
+        if (upFile == null) {
+            LOG.warn("The file uploaded with ID = '" + ufId + "' does not exist in up_file table");
+            throw new APEnetException("The uploaded file does not exist anymore");
+        }
         try {
             JpaUtil.beginDatabaseTransaction();
-            
-            UpFile upFile = upFileDao.findById(ufId);
             upFileDao.deleteSimple(upFile);
             
             JpaUtil.commitDatabaseTransaction();

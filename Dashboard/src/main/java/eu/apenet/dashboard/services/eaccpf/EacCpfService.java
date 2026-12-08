@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Properties;
@@ -591,8 +592,9 @@ public class EacCpfService extends AbstractService {
                 UpFile upFile = queueItem.getUpFile();
                 try {
 
+                    // Keep the up_file linked until the end, so it is not listed as a new upload
+                    // (getNewUpFiles) while the queue is processing it.
                     queueItem.setEacCpf(null);
-                    queueItem.setUpFile(null);
                     queueItemDAO.store(queueItem);
 
                     if (queueAction.isOverwriteAction()) {
@@ -603,8 +605,6 @@ public class EacCpfService extends AbstractService {
                         new DeleteTask().execute(eac, preferences);
                         eacDeleted = true;
                         new CreateEacCpfTask().execute(xmlType, upFile, aiId);
-                        DAOFactory.instance().getUpFileDAO().delete(upFile);
-                        upFileDeleted = true;
                     } else if (queueAction.isDeleteAction()) {
 //                        new DeleteFromEuropeanaTask().execute(eac, preferences);
 //                        new DeleteEseEdmTask().execute(eac, preferences);
@@ -612,7 +612,14 @@ public class EacCpfService extends AbstractService {
                         new DeleteTask().execute(eac, preferences);
                         eacDeleted = true;
                     }
-                    queueItemDAO.delete(queueItem);
+                    // Delete the queue item and its up_file together, queue item first (FK queue.uf_id).
+                    JpaUtil.beginDatabaseTransaction();
+                    queueItemDAO.deleteSimple(queueItem);
+                    if (queueAction.isOverwriteAction() && upFile != null) {
+                        DAOFactory.instance().getUpFileDAO().deleteSimple(upFile);
+                    }
+                    JpaUtil.commitDatabaseTransaction();
+                    upFileDeleted = true;
                 } catch (Exception e) {
                     if (!eacDeleted) {
                         queueItem.setEacCpf(eac);
@@ -751,9 +758,10 @@ public class EacCpfService extends AbstractService {
             if ((eacCpf = doesFileExist(upFile, identifier)) != null) {
                 if (ingestionprofileDefaultExistingFileAction.isOverwrite()) {
                     boolean eacCpfDeleted = false;
+                    boolean upFileDeleted = false;
                     try {
+                        // Keep the up_file linked until the new EAC-CPF is created.
                         queueItem.setEacCpf(null);
-                        queueItem.setUpFile(null);
                         queueItemDAO.store(queueItem);
 
                         Integer aiId = eacCpf.getAiId();
@@ -763,14 +771,19 @@ public class EacCpfService extends AbstractService {
                         new DeleteTask().execute(eacCpf, preferences);
                         eacCpfDeleted = true;
                         newEacCpf = new CreateEacCpfTask().execute(xmlType, upFile, aiId);
-                        DAOFactory.instance().getUpFileDAO().delete(upFile);
+                        // Unlink and delete the up_file in one transaction.
+                        queueItem.setUpFile(null);
+                        queueItemDAO.storeAndDeleteBatch(Arrays.asList(new Object[]{queueItem}), Arrays.asList(new Object[]{upFile}));
+                        upFileDeleted = true;
                     } catch (Exception e) {
                         if (!eacCpfDeleted) {
                             queueItem.setEacCpf(eacCpf);
                             eacCpf.setQueuing(QueuingState.ERROR);
                             eacDAO.store(eacCpf);
                         }
-                        queueItem.setUpFile(upFile);
+                        if (!upFileDeleted && upFile != null) {
+                            queueItem.setUpFile(upFile);
+                        }
                         String err = "recordId: " + eacCpf.getIdentifier() + " - id: " + eacCpf.getId() + " - type: " + xmlType.getName();
                         LOGGER.error(APEnetUtilities.generateThrowableLog(e));
                         queueItem.setErrors(new Date() + " - " + err + ". Error: " + APEnetUtilities.generateThrowableLog(e));
@@ -796,9 +809,9 @@ public class EacCpfService extends AbstractService {
                 }
             } else {
                 newEacCpf = new CreateEacCpfTask().execute(xmlType, upFile, upFile.getAiId());
+                // Unlink and delete the up_file in one transaction.
                 queueItem.setUpFile(null);
-                queueItemDAO.store(queueItem);
-                DAOFactory.instance().getUpFileDAO().delete(upFile);
+                queueItemDAO.storeAndDeleteBatch(Arrays.asList(new Object[]{queueItem}), Arrays.asList(new Object[]{upFile}));
             }
 
             if (continueTask) {

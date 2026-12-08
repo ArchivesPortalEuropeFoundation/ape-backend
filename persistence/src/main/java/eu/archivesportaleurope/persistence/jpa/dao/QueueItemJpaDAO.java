@@ -30,6 +30,18 @@ public class QueueItemJpaDAO extends AbstractHibernateDAO<QueueItem, Integer> im
     }
     
     @Override
+    public boolean isUpFileInQueue(Integer upFileId) {
+        if (upFileId == null) {
+            return false;
+        }
+        TypedQuery<Long> query = getEntityManager().createQuery(
+                "SELECT COUNT(queueItem) FROM QueueItem queueItem WHERE queueItem.upFileId = :upFileId",
+                Long.class);
+        query.setParameter("upFileId", upFileId);
+        return query.getSingleResult() > 0;
+    }
+
+    @Override
     public QueueItem getFirstItemWithAI() {
         TypedQuery<QueueItem> query = getEntityManager().createQuery(
                 "SELECT queueItem FROM QueueItem queueItem WHERE priority > 0 ORDER BY priority desc, id asc",

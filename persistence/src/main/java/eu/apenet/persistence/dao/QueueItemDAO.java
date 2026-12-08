@@ -24,5 +24,9 @@ public interface QueueItemDAO extends GenericDAO<QueueItem, Integer> {
     List<QueueItem> getItemsOfInstitution(Integer aiId);
     List<QueueItem> getErrorItemsOfInstitution(Integer aiId);
     void setPriorityToQueueOfArchivalInstitution(Integer aiId, Integer priority);
+    /**
+     * @return true if a queue item references the given up_file id.
+     */
+    boolean isUpFileInQueue(Integer upFileId);
 }
 
