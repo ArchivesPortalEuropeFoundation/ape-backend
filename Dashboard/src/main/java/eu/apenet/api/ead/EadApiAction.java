@@ -74,21 +74,32 @@ public class EadApiAction {
         HttpServletResponse response = ServletActionContext.getResponse();
 
         ArchivalInstitutionDAO archivalInstitutionDAO = DAOFactory.instance().getArchivalInstitutionDAO();
-        if (aiId != null){
-            ArchivalInstitution archivalInstitution = archivalInstitutionDAO.findById(Integer.parseInt(aiId));
-            aiRepositoryCode = archivalInstitution.getRepositorycode();
-            aiName = archivalInstitution.getAiname();
+        // Empty parameters (e.g. "?aiRepositoryCode=&eadid=...") are treated as absent.
+        ArchivalInstitution archivalInstitution;
+        if (StringUtils.isNotBlank(aiId)) {
+            int aiIdInt;
+            try {
+                aiIdInt = Integer.parseInt(aiId.trim());
+            } catch (NumberFormatException e) {
+                return sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid aiId: " + aiId);
+            }
+            archivalInstitution = archivalInstitutionDAO.findById(aiIdInt);
         }
-        else if (aiName != null){
-            ArchivalInstitution archivalInstitution = archivalInstitutionDAO.getArchivalInstitutionByAiName(aiName);
-            aiRepositoryCode = archivalInstitution.getRepositorycode();
-            aiId = ""+archivalInstitution.getAiId();
+        else if (StringUtils.isNotBlank(aiName)) {
+            archivalInstitution = archivalInstitutionDAO.getArchivalInstitutionByAiName(aiName);
+        }
+        else if (StringUtils.isNotBlank(aiRepositoryCode)) {
+            archivalInstitution = archivalInstitutionDAO.getArchivalInstitutionByRepositoryCode(aiRepositoryCode);
         }
         else {
-            ArchivalInstitution archivalInstitution = archivalInstitutionDAO.getArchivalInstitutionByRepositoryCode(aiRepositoryCode);
-            aiId = ""+archivalInstitution.getAiId();
-            aiName = archivalInstitution.getAiname();
+            return sendError(response, HttpServletResponse.SC_BAD_REQUEST, "One of aiId, aiName or aiRepositoryCode is required");
         }
+        if (archivalInstitution == null) {
+            return sendError(response, HttpServletResponse.SC_NOT_FOUND, "Archival institution not found");
+        }
+        aiId = "" + archivalInstitution.getAiId();
+        aiName = archivalInstitution.getAiname();
+        aiRepositoryCode = archivalInstitution.getRepositorycode();
 
         XmlType xmlType = XmlType.getTypeByResourceName(getXmlType());
 
@@ -207,6 +218,19 @@ public class EadApiAction {
         }
 
         return stringBuilder.toString();
+    }
+
+    /**
+     * Writes an HTTP error and tells Struts not to render the JSON result.
+     */
+    private static String sendError(HttpServletResponse response, int status, String message) {
+        response.setHeader("Access-Control-Allow-Origin", "*");
+        try {
+            response.sendError(status, message);
+        } catch (IOException e) {
+            response.setStatus(status);
+        }
+        return Action.NONE;
     }
 
     public void setAiName(String aiName) {

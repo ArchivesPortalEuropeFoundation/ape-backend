@@ -63,23 +63,40 @@ public class EacApiAction {
         EacCpfDAO eacCpfDAO = DAOFactory.instance().getEacCpfDAO();
         ArchivalInstitutionDAO archivalInstitutionDAO = DAOFactory.instance().getArchivalInstitutionDAO();
 
-        if (aiId != null){
-            ArchivalInstitution archivalInstitution = archivalInstitutionDAO.findById(Integer.parseInt(aiId));
-            aiRepositoryCode = archivalInstitution.getRepositorycode();
-            aiName = archivalInstitution.getAiname();
+        // Empty parameters (e.g. "?aiRepositoryCode=&eaccpfId=...") are treated as absent.
+        ArchivalInstitution requestedInstitution;
+        if (StringUtils.isNotBlank(aiId)) {
+            int aiIdInt;
+            try {
+                aiIdInt = Integer.parseInt(aiId.trim());
+            } catch (NumberFormatException e) {
+                return sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid aiId: " + aiId);
+            }
+            requestedInstitution = archivalInstitutionDAO.findById(aiIdInt);
         }
-        else if (aiName != null){
-            ArchivalInstitution archivalInstitution = archivalInstitutionDAO.getArchivalInstitutionByAiName(aiName);
-            aiRepositoryCode = archivalInstitution.getRepositorycode();
-            aiId = ""+archivalInstitution.getAiId();
+        else if (StringUtils.isNotBlank(aiName)) {
+            requestedInstitution = archivalInstitutionDAO.getArchivalInstitutionByAiName(aiName);
+        }
+        else if (StringUtils.isNotBlank(aiRepositoryCode)) {
+            requestedInstitution = archivalInstitutionDAO.getArchivalInstitutionByRepositoryCode(aiRepositoryCode);
         }
         else {
-            ArchivalInstitution archivalInstitution = archivalInstitutionDAO.getArchivalInstitutionByRepositoryCode(aiRepositoryCode);
-            aiId = ""+archivalInstitution.getAiId();
-            aiName = archivalInstitution.getAiname();
+            return sendError(response, HttpServletResponse.SC_BAD_REQUEST, "One of aiId, aiName or aiRepositoryCode is required");
         }
+        if (requestedInstitution == null) {
+            return sendError(response, HttpServletResponse.SC_NOT_FOUND, "Archival institution not found");
+        }
+        aiId = "" + requestedInstitution.getAiId();
+        aiName = requestedInstitution.getAiname();
+        aiRepositoryCode = requestedInstitution.getRepositorycode();
 
+        if (StringUtils.isBlank(eaccpfId)) {
+            return sendError(response, HttpServletResponse.SC_BAD_REQUEST, "eaccpfId is required");
+        }
         EacCpf eaccpf = eacCpfDAO.getEacCpfByIdentifier(aiRepositoryCode, eaccpfId,false);
+        if (eaccpf == null) {
+            return sendError(response, HttpServletResponse.SC_NOT_FOUND, "EAC-CPF not found");
+        }
         ArchivalInstitution archivalInstitution = eaccpf.getArchivalInstitution();
 
         File file= new File(APEnetUtilities.getApePortalAndDashboardConfig().getRepoDirPath() + eaccpf.getPath());
@@ -110,6 +127,19 @@ public class EacApiAction {
         }
         response.setHeader("Access-Control-Allow-Origin","*");
         return Action.SUCCESS;
+    }
+
+    /**
+     * Writes an HTTP error and tells Struts not to render the JSON result.
+     */
+    private static String sendError(HttpServletResponse response, int status, String message) {
+        response.setHeader("Access-Control-Allow-Origin", "*");
+        try {
+            response.sendError(status, message);
+        } catch (IOException e) {
+            response.setStatus(status);
+        }
+        return Action.NONE;
     }
 
     private String readFile(FileReader file) throws IOException {
